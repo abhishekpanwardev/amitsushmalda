@@ -26,6 +26,11 @@ export default function Page() {
 
 const PER_PAGE = 10;
 const day = (d) => d.split("-").reverse().join("/");
+const monthYear = (d) =>
+  new Date(d + "T12:00:00").toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+  });
 const amount = { type: "number", step: "0.01", min: "0", inputMode: "decimal" };
 const entryFields = [
   ["date", "Date", { type: "date", required: true }],
@@ -247,11 +252,9 @@ function Client() {
                       <div>
                         <b>{r.description || "Record"}</b>
                         <small>
-                          {day(r.date)}
+                          {monthYear(r.date)}
                           {r.days != null &&
                             ` · ${r.days} ${r.days === 1 ? "day" : "days"}`}
-                          <br />
-                          Balance {money(r.balance)}
                         </small>
                       </div>
                       <div className="side">
