@@ -86,6 +86,7 @@ function Client() {
   const [entry, setEntry] = useState(null);
   const [editing, setEditing] = useState(false);
   const [page, setPage] = useState(0);
+  const [making, setMaking] = useState(false);
   const userId = session?.user.id;
 
   const load = useCallback(async () => {
@@ -137,12 +138,13 @@ function Client() {
       .filter((e) => e.date.startsWith(y))
       .reduce((t, e) => t + Number(e[key]), 0);
 
-  function pdf() {
+  async function pdf() {
+    setMaking(true);
+    setError("");
+    await new Promise((done) => setTimeout(done, 600)); // lets the indicator show
     try {
       const doc = new jsPDF();
       const n = (x) => Number(x).toFixed(2);
-      doc.setFontSize(18);
-      doc.text("AMITSUSHMALDA", 14, 18);
       doc.setFontSize(11);
       const info = doc.splitTextToSize(
         `Client: ${client.name}\nNIF: ${client.nif || "-"}    NISS: ${
@@ -150,9 +152,9 @@ function Client() {
         }\n${client.extra || ""}`,
         180
       );
-      doc.text(info, 14, 27);
+      doc.text(info, 14, 18);
       autoTable(doc, {
-        startY: 30 + info.length * 5,
+        startY: 21 + info.length * 5,
         head: [
           [
             "Date",
@@ -194,6 +196,7 @@ function Client() {
     } catch (e) {
       setError("Could not create the PDF: " + e.message);
     }
+    setMaking(false);
   }
 
   async function saveEntry(v) {
@@ -276,8 +279,15 @@ function Client() {
             )}
           </div>
           <div>
-            <button className="btn ghost wide" onClick={pdf}>
-              Download PDF
+            <button className="btn ghost wide" disabled={making} onClick={pdf}>
+              {making ? (
+                <>
+                  <span className="spin small" />
+                  &nbsp;Preparing PDF…
+                </>
+              ) : (
+                "Download PDF"
+              )}
             </button>
           </div>
           <div className="totals">

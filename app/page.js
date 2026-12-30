@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   supabase,
   MASTER,
@@ -121,6 +123,7 @@ function Home({ role }) {
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
+  const [report, setReport] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -136,12 +139,7 @@ function Home({ role }) {
       clients.push(...r.data);
       if (r.data.length < 1000) break;
     }
-    const m = await supabase
-      .from("monthly_totals")
-      .select("*")
-      .order("month", { ascending: false });
-    if (m.error) return setError(m.error.message);
-    setData({ clients, months: m.data });
+    setData({ clients });
   }, []);
   useEffect(() => {
     load();
@@ -176,37 +174,9 @@ function Home({ role }) {
             </p>
           </section>
 
-          <h2>Monthly record</h2>
-          <div className="table">
-            <table>
-              <thead>
-                <tr>
-                  <th>Month</th>
-                  <th>Debit</th>
-                  <th>Credit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.months.map((m) => (
-                  <tr key={m.month}>
-                    <td>
-                      {new Date(m.month + "-15").toLocaleDateString("en-GB", {
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </td>
-                    <td className="red">{money(m.debit)}</td>
-                    <td className="green">{money(m.credit)}</td>
-                  </tr>
-                ))}
-                {!data.months.length && (
-                  <tr>
-                    <td colSpan="3">No records yet.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <button className="btn ghost wide" onClick={() => setReport(true)}>
+            Download report
+          </button>
 
           <div className="row">
             <h2>Clients</h2>
@@ -259,6 +229,7 @@ function Home({ role }) {
           )}
         </>
       )}
+      {report && <Report onClose={() => setReport(false)} />}
       {adding && (
         <Sheet
           title="Add client"
@@ -276,5 +247,138 @@ function Home({ role }) {
         />
       )}
     </main>
+  );
+}
+
+function Report({ onClose }) {
+  const today = new Date().toLocaleDateString("en-CA");
+  const [mode, setMode] = useState("month");
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function download(e) {
+    e.preventDefault();
+    setError("");
+    const [y, m] = month.split("-").map(Number);
+    const start = mode === "month" ? month + "-01" : from;
+    const end =
+      mode === "month" ? month + "-" + new Date(y, m, 0).getDate() : to;
+    if (start > end) return setError("The start date is after the end date.");
+    setBusy(true);
+    try {
+      const rows = [];
+      for (let i = 0; ; i += 1000) {
+        const r = await supabase
+          .from("entries")
+          .select("*, clients(name)")
+          .gte("date", start)
+          .lte("date", end)
+          .order("date")
+          .order("id")
+          .range(i, i + 999);
+        if (r.error) throw r.error;
+        rows.push(...r.data);
+        if (r.data.length < 1000) break;
+      }
+      if (!rows.length) return setError("No records in this period.");
+      const n = (x) => Number(x).toFixed(2);
+      const sum = (key) => rows.reduce((t, r) => t + Number(r[key]), 0);
+      const day = (d) => d.split("-").reverse().join("/");
+      const doc = new jsPDF();
+      doc.setFontSize(18);
+      doc.text("AMITSUSHMALDA report", 14, 18);
+      doc.setFontSize(11);
+      doc.text(`${day(start)} to ${day(end)}`, 14, 26);
+      autoTable(doc, {
+        startY: 32,
+        head: [
+          ["Date", "Client", "Description", "Debit (EUR)", "Credit (EUR)"],
+        ],
+        body: rows.map((r) => [
+          day(r.date),
+          r.clients?.name || "",
+          [r.description, r.method].filter(Boolean).join(" - "),
+          n(r.debit),
+          n(r.credit),
+        ]),
+        foot: [["", "Total", "", n(sum("debit")), n(sum("credit"))]],
+        showFoot: "lastPage",
+        headStyles: { fillColor: [109, 40, 124] },
+        footStyles: { fillColor: [241, 230, 245], textColor: 20 },
+      });
+      doc.save(`report-${start}-to-${end}.pdf`);
+    } catch (err) {
+      setError("Could not create the report: " + err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="shade">
+      <form className="sheet" onSubmit={download}>
+        <h2>Download report</h2>
+        <label>
+          Report for
+          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="month">A month</option>
+            <option value="dates">A date or date range</option>
+          </select>
+        </label>
+        {mode === "month" ? (
+          <label>
+            Month
+            <input
+              type="month"
+              required
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+            />
+          </label>
+        ) : (
+          <>
+            <label>
+              From
+              <input
+                type="date"
+                required
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            </label>
+            <label>
+              To
+              <input
+                type="date"
+                required
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </label>
+          </>
+        )}
+        <ErrorBox error={error} />
+        <button className="btn" disabled={busy}>
+          {busy ? (
+            <>
+              <span className="spin small" />
+              &nbsp;Preparing PDF…
+            </>
+          ) : (
+            "Download PDF"
+          )}
+        </button>
+        <button
+          type="button"
+          className="link"
+          disabled={busy}
+          onClick={onClose}
+        >
+          Close
+        </button>
+      </form>
+    </div>
   );
 }
