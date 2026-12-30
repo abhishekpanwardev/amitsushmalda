@@ -32,8 +32,9 @@ const monthYear = (d) =>
     year: "numeric",
   });
 const amount = { type: "number", step: "0.01", min: "0", inputMode: "decimal" };
-const entryFields = [
-  ["date", "Date", { type: "date", required: true }],
+const dateField = (label) => ["date", label, { type: "date", required: true }];
+const debtFields = [
+  dateField("Date"),
   [
     "days",
     "No. of days (optional)",
@@ -41,8 +42,37 @@ const entryFields = [
   ],
   ["description", "Description"],
   ["debit", "Debit (client owes)", amount],
-  ["credit", "Credit (client paid)", amount],
 ];
+const choices = (list) => ({
+  options: [["", "Not specified"], ...list.map((x) => [x, x])],
+});
+const paymentFields = [
+  dateField("Date received"),
+  ["credit", "Amount received (EUR)", { ...amount, required: true }],
+  [
+    "method",
+    "Paid by (optional)",
+    choices(["Cash", "MB WAY", "Bank transfer", "Cheque", "Other"]),
+  ],
+  [
+    "account",
+    "Received in (optional)",
+    choices(["Portugal bank account", "Indian bank account"]),
+  ],
+  ["holder", "In whose account / received by (optional)"],
+  ["txn_id", "Transaction ID or cheque no. (optional)"],
+  ["description", "Extra info (optional)"],
+];
+const isPayment = (r) =>
+  r.kind === "payment" || (Number(r.credit) > 0 && !Number(r.debit));
+const details = (r) =>
+  [r.method, r.account, r.holder, r.txn_id && "ID " + r.txn_id]
+    .filter(Boolean)
+    .join(" · ");
+const title = (r) =>
+  isPayment(r)
+    ? ["Payment received", r.description].filter(Boolean).join(": ")
+    : r.description || "Record";
 
 function Client() {
   const id = useSearchParams().get("id");
@@ -136,7 +166,7 @@ function Client() {
         body: rows.flatMap((r, i) => {
           const line = [
             day(r.date),
-            r.description || "",
+            [title(r), details(r)].filter(Boolean).join("\n"),
             r.days ?? "",
             n(r.debit),
             n(r.credit),
@@ -172,10 +202,14 @@ function Client() {
       date: v.date,
       description: v.description || null,
       days: v.days === "" || v.days == null ? null : Number(v.days),
+      method: v.method || null,
+      account: v.account || null,
+      holder: v.holder || null,
+      txn_id: v.txn_id || null,
       debit: Number(v.debit) || 0,
       credit: Number(v.credit) || 0,
     };
-    if (!row.debit && !row.credit) return "Enter a debit or a credit amount.";
+    if (!row.debit && !row.credit) return "Enter an amount above zero.";
     const table = supabase.from("entries");
     const { error } = v.id
       ? await table.update(row).eq("id", v.id)
@@ -227,7 +261,22 @@ function Client() {
                 Add record
               </button>
             )}
-            <button className="btn ghost" onClick={pdf}>
+            {canEdit && (
+              <button
+                className="btn"
+                onClick={() =>
+                  setEntry({
+                    kind: "payment",
+                    date: new Date().toLocaleDateString("en-CA"),
+                  })
+                }
+              >
+                Record payment
+              </button>
+            )}
+          </div>
+          <div>
+            <button className="btn ghost wide" onClick={pdf}>
               Download PDF
             </button>
           </div>
@@ -250,11 +299,17 @@ function Client() {
                   .map((r) => (
                     <li key={r.id}>
                       <div>
-                        <b>{r.description || "Record"}</b>
+                        <b>{title(r)}</b>
                         <small>
-                          {monthYear(r.date)}
+                          {isPayment(r) ? day(r.date) : monthYear(r.date)}
                           {r.days != null &&
                             ` · ${r.days} ${r.days === 1 ? "day" : "days"}`}
+                          {details(r) && (
+                            <>
+                              <br />
+                              {details(r)}
+                            </>
+                          )}
                         </small>
                       </div>
                       <div className="side">
@@ -270,7 +325,16 @@ function Client() {
                           <span>
                             <button
                               className="link"
-                              onClick={() => setEntry(r)}
+                              onClick={() =>
+                                setEntry(
+                                  Object.fromEntries(
+                                    Object.entries(r).map(([k, x]) => [
+                                      k,
+                                      x ?? "",
+                                    ])
+                                  )
+                                )
+                              }
                             >
                               Edit
                             </button>
@@ -316,8 +380,17 @@ function Client() {
       )}
       {entry && (
         <Sheet
-          title={entry.id ? "Edit record" : "Add record"}
-          fields={entryFields}
+          title={
+            (entry.id ? "Edit " : "Add ") +
+            (isPayment(entry) ? "payment" : "record")
+          }
+          fields={
+            isPayment(entry)
+              ? paymentFields
+              : Number(entry.credit) > 0
+              ? [...debtFields, ["credit", "Credit (client paid)", amount]]
+              : debtFields
+          }
           initial={entry}
           onSave={saveEntry}
           onClose={() => setEntry(null)}
