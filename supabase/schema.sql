@@ -14,6 +14,11 @@ create table if not exists entries (
   created_at timestamptz default now()
 );
 
+alter table entries add column if not exists days integer check (days >= 0);
+
+alter table entries add column if not exists method text, add column if not exists account text,
+  add column if not exists holder text, add column if not exists txn_id text;
+
 alter table clients enable row level security;
 alter table entries enable row level security;
 
