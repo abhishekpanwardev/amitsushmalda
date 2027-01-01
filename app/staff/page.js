@@ -421,7 +421,7 @@ export default function Staff() {
               </li>
             ))}
           </ul>
-          <div className="row">
+          <div style={{ marginTop: "1em" }} className="row">
             <button
               className="btn ghost"
               onClick={() =>
