@@ -1,4 +1,5 @@
 'use client';
+import ProfileMenu from '@/lib/menu';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { jsPDF } from 'jspdf';
@@ -77,7 +78,7 @@ function Home({ role }) {
   const due = data?.clients.reduce((t, c) => t + Math.max(0, c.debit - c.credit), 0);
 
   return <main>
-    <header><b className="brand">AMITSUSHMALDA</b><button onClick={() => supabase.auth.signOut()}>Log out</button></header>
+    <header><b className="brand">AMITSUSHMALDA</b><ProfileMenu /></header>
     <ErrorBox error={error} retry={load} />
     {!data ? (!error && <Loading />) : <>
       <section className="hero">

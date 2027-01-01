@@ -80,3 +80,8 @@ select { width:100%; margin-top:5px; padding:12px; font:inherit; border:1px soli
   .shade { align-items:center; }
   .sheet { border-radius:24px; }
 }
+.menu { position:relative; margin-left:auto; }
+header .avatar { width:44px; height:44px; padding:0; border-radius:50%; border:0; background:var(--ink, #6d287c); background:#6d287c; color:#fff; font-size:1.1rem; cursor:pointer; }
+.away { position:fixed; inset:0; z-index:3; }
+.drop { position:absolute; right:0; top:52px; z-index:4; width:250px; background:#fff; border-radius:18px; padding:16px; box-shadow:0 14px 34px #2a153333; display:flex; flex-direction:column; gap:8px; animation:up .2s ease-out; overflow-wrap:anywhere; }
+header .drop a, header .drop button { text-align:center; border-radius:12px; }

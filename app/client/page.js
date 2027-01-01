@@ -1,4 +1,5 @@
 'use client';
+import ProfileMenu from '@/lib/menu';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -124,7 +125,7 @@ function Client() {
   }
 
   return <main>
-    <header><Link href="/">Back</Link><button onClick={() => supabase.auth.signOut()}>Log out</button></header>
+    <header><Link href="/">Back</Link><ProfileMenu /></header>
     <ErrorBox error={error} retry={load} />
     {!client ? (!error && <Loading />) : <>
       <section className="hero">
